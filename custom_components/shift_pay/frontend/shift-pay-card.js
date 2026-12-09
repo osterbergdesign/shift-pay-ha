@@ -9,7 +9,7 @@
  *   entity: sensor.shift_pay_goal_remaining   # found automatically if left out
  *   title: Shift pay                          # big title above the card (for phone layouts)
  */
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.3.0";
 
 const C = {
   card: "#1e2022",
@@ -44,6 +44,21 @@ const STRINGS = {
     paidOut: "paid out",
     lastPeriod: "last period",
     paysOn: "paid {d}",
+    paidPast: "paid {d}",
+    payHeading: "Pay",
+    tagNow: "This period",
+    tagNextPayday: "Next payday",
+    backToNow: "Now",
+    prevPeriod: "Previous pay period",
+    nextPeriod: "Next pay period",
+    loading: "Loading…",
+    gross: "Gross",
+    taxRow: "Tax",
+    netPay: "Net pay",
+    krNet: "kr net",
+    saveNext: "Add & next",
+    addedInline: "Added {when}. Next one:",
+    reportError: "Couldn't load this period: {e}",
     net: "net",
     legendEarned: "Earned",
     legendBooked: "Booked",
@@ -127,6 +142,21 @@ const STRINGS = {
     paidOut: "utbetald",
     lastPeriod: "förra perioden",
     paysOn: "betalas {d}",
+    paidPast: "betalades {d}",
+    payHeading: "Lön",
+    tagNow: "Nuvarande period",
+    tagNextPayday: "Nästa lönedag",
+    backToNow: "Nu",
+    prevPeriod: "Föregående löneperiod",
+    nextPeriod: "Nästa löneperiod",
+    loading: "Hämtar…",
+    gross: "Brutto",
+    taxRow: "Skatt",
+    netPay: "Netto",
+    krNet: "kr netto",
+    saveNext: "Lägg till & nästa",
+    addedInline: "Tillagt {when}. Nästa:",
+    reportError: "Kunde inte hämta perioden: {e}",
     net: "netto",
     legendEarned: "Tjänat",
     legendBooked: "Inbokat",
@@ -242,7 +272,15 @@ class ShiftPayCard extends HTMLElement {
     if (this._dialog) this._dialog.hass = hass;
     const sig = this._signature();
     if (sig !== this._sig) {
+      const dataChanged = this._dataSig !== undefined && this._dataSig !== this._dataSignature();
+      this._dataSig = this._dataSignature();
       this._sig = sig;
+      if (dataChanged && this._offset) {
+        // Something changed (a shift added, a calendar refresh): reload the period on screen.
+        const keep = (this._reports || {})[this._offset];
+        this._reports = keep && !keep.error ? { [this._offset]: keep } : {};
+        this._fetchReport(this._offset);
+      }
       this._render();
     }
   }
@@ -306,11 +344,15 @@ class ShiftPayCard extends HTMLElement {
     return ids;
   }
 
+  _dataSignature() {
+    return this._watched().map((id) => this._hass.states[id]?.last_updated || "-").join("|");
+  }
+
   _signature() {
     if (!this._hass) return "";
     const ids = this._watched();
     const minute = Math.floor(Date.now() / 60000); // keeps "in progress" fresh
-    return ids.map((id) => this._hass.states[id]?.last_updated || "-").join("|") + `|${minute}|${this._lang}|${this._confirm || ""}`;
+    return ids.map((id) => this._hass.states[id]?.last_updated || "-").join("|") + `|${minute}|${this._lang}|${this._confirm || ""}|${this._offset || 0}`;
   }
 
   _model() {
@@ -340,6 +382,8 @@ class ShiftPayCard extends HTMLElement {
         hoursSoFar: num(na.hours),
         netBooked: num(proj?.state),
         hoursBooked: num(pa.hours),
+        grossBooked: num(pa.gross),
+        taxBooked: num(pa.tax),
         lastNet: num(last?.state),
         hourly: num(pa.hourly_rate ?? na.hourly_rate),
         shiftList: pa.shift_list || [],
@@ -361,10 +405,13 @@ class ShiftPayCard extends HTMLElement {
     const sum = (f) => jobs.reduce((s, j) => s + (Number.isFinite(f(j)) ? f(j) : 0), 0);
     const totalNet = st(ent.net);
     return {
+      offset: 0,
       goalId,
       goalEntity: ent.goal,
       goal,
       remaining: num(hass.states[goalId].state),
+      grossBooked: sum((j) => j.grossBooked),
+      taxBooked: sum((j) => j.taxBooked),
       soFar: totalNet ? num(totalNet.state) : sum((j) => j.netSoFar),
       booked: st(ent.net_projected) ? num(st(ent.net_projected).state) : sum((j) => j.netBooked),
       paydayNet: st(ent.net_last_month) ? num(st(ent.net_last_month).state) : sum((j) => j.lastNet),
@@ -377,6 +424,123 @@ class ShiftPayCard extends HTMLElement {
       payday: sameOrNull(jobs.map((j) => j.payday)),
       lastPayday: sameOrNull(jobs.map((j) => j.lastPayday)),
     };
+  }
+
+  _reportModel(base, rep) {
+    const jobs = (rep.jobs || []).map((r) => {
+      const manualMeta = {};
+      for (const m of r.manual_shifts || []) manualMeta[m.id] = m;
+      return {
+        name: r.name,
+        key: r.key,
+        netSoFar: num(r.so_far?.net),
+        hoursSoFar: num(r.so_far?.hours),
+        netBooked: num(r.projected?.net),
+        hoursBooked: num(r.projected?.hours),
+        grossBooked: num(r.projected?.gross),
+        taxBooked: num(r.projected?.tax),
+        lastNet: NaN,
+        hourly: num(r.hourly_rate),
+        shiftList: r.shift_list || [],
+        lastShiftList: [],
+        manual: r.manual_shifts || [],
+        manualMeta,
+        lastManual: [],
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        payday: r.payday || null,
+        lastPayday: null,
+        needed: null,
+        perShift: NaN,
+        warnings: r.warnings || [],
+        available: true,
+      };
+    });
+    const sum = (f) => jobs.reduce((s, j) => s + (Number.isFinite(f(j)) ? f(j) : 0), 0);
+    const booked = sum((j) => j.netBooked);
+    return {
+      ...base,
+      offset: this._offset,
+      remaining: Math.max(0, base.goal - booked),
+      soFar: sum((j) => j.netSoFar),
+      booked,
+      grossBooked: sum((j) => j.grossBooked),
+      taxBooked: sum((j) => j.taxBooked),
+      hoursSoFar: sum((j) => j.hoursSoFar),
+      hoursBooked: sum((j) => j.hoursBooked),
+      underwithholding: NaN,
+      jobs,
+      periodStart: jobs.find((j) => j.periodStart)?.periodStart,
+      periodEnd: jobs.find((j) => j.periodEnd)?.periodEnd,
+      payday: sameOrNull(jobs.map((j) => j.payday)),
+      lastPayday: null,
+    };
+  }
+
+  async _fetchReport(offset) {
+    this._fetching = this._fetching || new Set();
+    if (this._fetching.has(offset)) return;
+    this._fetching.add(offset);
+    try {
+      const res = await this._hass.callWS({
+        type: "call_service",
+        domain: "shift_pay",
+        service: "get_period",
+        service_data: { offset },
+        return_response: true,
+      });
+      this._reports = this._reports || {};
+      this._reports[offset] = res.response;
+    } catch (err) {
+      this._reports = this._reports || {};
+      this._reports[offset] = { error: err?.message || String(err) };
+    } finally {
+      this._fetching.delete(offset);
+    }
+    if ((this._offset || 0) === offset) {
+      this._sig = null;
+      this._render();
+    }
+  }
+
+  _go(offset) {
+    this._offset = Math.max(-36, Math.min(12, offset));
+    this._confirm = null;
+    this._reports = this._reports || {};
+    if (this._offset && !this._reports[this._offset]) this._fetchReport(this._offset);
+    this._sig = null;
+    this._render();
+  }
+
+  _periodBar(m) {
+    const t = this._t;
+    const offset = m.offset || 0;
+    let start = m.periodStart ? new Date(m.periodStart) : null;
+    let end = m.periodEnd ? new Date(new Date(m.periodEnd).getTime() - 86400000) : null;
+    if ((m.loading || !start) && this._lastModelBase?.periodStart) {
+      // Not loaded yet: name the month from the current period.
+      start = new Date(this._lastModelBase.periodStart);
+      start.setMonth(start.getMonth() + offset);
+      end = null;
+    }
+    const monthName = start
+      ? new Intl.DateTimeFormat(this._lang, start.getDate() === 1 ? { month: "long", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }).format(start)
+      : "";
+    const f = new Intl.DateTimeFormat(this._lang, { day: "numeric", month: "short" });
+    const range = start && end ? `${f.format(start)} – ${f.format(end)}` : "";
+    const today = isoDay(new Date());
+    const paid = m.payday ? fill(m.payday < today ? t.paidPast : t.paysOn, { d: this._day(m.payday) }) : "";
+    const tag = offset === 0 ? t.tagNow : m.payday && m.payday >= today && offset < 0 ? t.tagNextPayday : "";
+    return `
+      <div class="pbar">
+        <button class="nav" data-action="prev" aria-label="${esc(t.prevPeriod)}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+        <div class="pmid">
+          <div class="pname">${esc(monthName.charAt(0).toUpperCase() + monthName.slice(1))}${tag ? `<span class="ptag">${esc(tag)}</span>` : ""}</div>
+          <div class="pmeta">${esc([range, paid].filter(Boolean).join(" · ") || (m.loading ? t.loading : ""))}</div>
+        </div>
+        <button class="nav" data-action="next" aria-label="${esc(t.nextPeriod)}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+        ${offset !== 0 ? `<button class="now" data-action="now">${esc(t.backToNow)}</button>` : ""}
+      </div>`;
   }
 
   /* ---- render ---------------------------------------------------------- */
@@ -392,12 +556,32 @@ class ShiftPayCard extends HTMLElement {
       console.error("shift-pay-card", err);
       model = { error: "notFound" };
     }
+    if (!model.error) this._lastModelBase = model;
+    const offset = this._offset || 0;
+    let reportError = null;
+    if (!model.error && offset !== 0) {
+      const rep = (this._reports || {})[offset];
+      if (!rep) {
+        model = { ...model, offset, loading: true };
+        this._fetchReport(offset);
+      } else if (rep.error) {
+        model = { ...model, offset, loading: true };
+        reportError = rep.error;
+      } else {
+        model = this._reportModel(model, rep);
+      }
+    }
     this._lastModel = model;
+    const title = this._config?.title ? `<div class="page-title">${esc(this._config.title)}</div>` : "";
     if (model.error) {
       body = `<div class="box msg"><ha-icon icon="mdi:cash-remove"></ha-icon><span>${esc(t[model.error])}</span></div>`;
+    } else if (model.loading) {
+      body = `${title}${this._periodBar(model)}
+        <div class="box msg">${reportError ? `<ha-icon icon="mdi:alert-outline"></ha-icon><span>${esc(fill(t.reportError, { e: reportError }))}</span>` : `<ha-icon icon="mdi:timer-sand"></ha-icon><span>${esc(t.loading)}</span>`}</div>`;
     } else {
       body = `
-        ${this._config?.title ? `<div class="page-title">${esc(this._config.title)}</div>` : ""}
+        ${title}
+        ${this._periodBar(model)}
         <div class="grid">
           <div class="area-overview">${this._overview(model)}</div>
           <div class="area-shifts">${this._shifts(model)}</div>
@@ -432,7 +616,11 @@ class ShiftPayCard extends HTMLElement {
     const pEarn = goal > 0 ? Math.min(1, Math.max(0, m.soFar / goal)) : 0;
     const pBook = goal > 0 ? Math.min(1, Math.max(0, m.booked / goal)) : 0;
     let center;
-    if (!(goal > 0)) {
+    const today = isoDay(new Date());
+    if (m.offset) {
+      const when = m.payday ? fill(m.payday < today ? t.paidPast : t.paysOn, { d: this._day(m.payday) }) : "";
+      center = `<span class="big">${kr(m.booked)}</span><span class="cap">${esc(t.krNet)}</span>${when ? `<span class="cap dim">${esc(when)}</span>` : ""}`;
+    } else if (!(goal > 0)) {
       center = `<span class="big small">${esc(t.setGoal)}</span>`;
     } else if (m.booked >= goal) {
       const over = m.booked - goal;
@@ -470,17 +658,25 @@ class ShiftPayCard extends HTMLElement {
     const lastPaid = m.lastPayday && m.lastPayday < isoDay(new Date());
     const paydayLabel = !m.lastPayday ? t.payday : fill(lastPaid ? t.paidOn : t.paydayOn, { d: this._day(m.lastPayday) });
     const paydayNote = lastPaid ? t.paidOut : t.lastPeriod;
-    const rows = [
-      [t.worked, `${fmtHours(m.hoursSoFar)} <span class="dim">${esc(fill(t.ofBooked, { h: fmtHours(m.hoursBooked) }))}</span>`],
-      [t.earned, `${kr(m.soFar)} kr <span class="dim">${esc(t.net)}</span>`],
-      [t.withBooked, `${kr(m.booked)} kr <span class="dim">${esc(t.net)}</span>`],
-      [paydayLabel, `${kr(m.paydayNet)} kr <span class="dim">${esc(paydayNote)}</span>`],
-    ]
+    const worked = [t.worked, `${fmtHours(m.hoursSoFar)} <span class="dim">${esc(fill(t.ofBooked, { h: fmtHours(m.hoursBooked) }))}</span>`];
+    const rows = (m.offset
+      ? [
+          worked,
+          [t.gross, `${kr(m.grossBooked)} kr`],
+          [t.taxRow, `−${kr(m.taxBooked)} kr`],
+          [t.netPay, `<b>${kr(m.booked)} kr</b>`],
+        ]
+      : [
+          worked,
+          [t.earned, `${kr(m.soFar)} kr <span class="dim">${esc(t.net)}</span>`],
+          [t.withBooked, `${kr(m.booked)} kr <span class="dim">${esc(t.net)}</span>`],
+          [paydayLabel, `${kr(m.paydayNet)} kr <span class="dim">${esc(paydayNote)}</span>`],
+        ])
       .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`)
       .join("");
 
     let need = "";
-    if (m.goal > 0) {
+    if (m.goal > 0 && !m.offset) {
       if (m.booked >= m.goal) {
         need = `<div class="note"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${esc(t.allCovered)}</span></div>`;
       } else {
@@ -501,7 +697,7 @@ class ShiftPayCard extends HTMLElement {
         : "";
 
     return `
-      ${this._heading("mdi:cash-multiple", t.period, `<span class="heading-meta">${esc(this._periodText(m))}</span>`)}
+      ${this._heading("mdi:cash-multiple", m.offset ? t.payHeading : t.period)}
       <div class="box overview">
         ${this._ring(m)}
         <div class="ov-side">
@@ -633,19 +829,6 @@ class ShiftPayCard extends HTMLElement {
       )
       .join("");
 
-    const last = [];
-    for (const j of m.jobs) for (const ms of j.lastManual) last.push({ ...ms, job: j.name });
-    const lastRows = last
-      .sort((a, b) => key(b).localeCompare(key(a)))
-      .map((s) => {
-        const row = j_find(m.jobs, s.job).lastShiftList.find((x) => x.manual === s.id);
-        return this._shiftRow(
-          { date: s.date, start: s.start, end: s.end, paid_hours: row?.paid_hours, base: row?.base, ob: row?.ob, done: true, manual: s.id, job: s.job, note: s.description },
-          now
-        );
-      })
-      .join("");
-
     const list = all.length
       ? `${group(t.upcoming, upcoming)}${group(t.done, done)}`
       : `<div class="empty"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon><span>${esc(t.empty)}</span></div>`;
@@ -659,7 +842,6 @@ class ShiftPayCard extends HTMLElement {
       <div class="box shifts">
         ${list}
         ${staleRows ? `<div class="group">${esc(t.manual)}</div>${staleRows}` : ""}
-        ${lastRows ? `<div class="group">${esc(t.lastPeriodTitle)} <span class="dim">· ${esc(m.lastPayday ? fill(t.paysOn, { d: this._day(m.lastPayday) }) : t.lastPeriodNote)}</span></div>${lastRows}` : ""}
         ${all.length ? `<div class="foot dim">${esc(t.beforeTax)}</div>` : ""}
       </div>`;
   }
@@ -671,6 +853,9 @@ class ShiftPayCard extends HTMLElement {
     if (!el) return;
     const action = el.dataset.action;
     if (action === "add") this._openDialog();
+    else if (action === "prev") this._go((this._offset || 0) - 1);
+    else if (action === "next") this._go((this._offset || 0) + 1);
+    else if (action === "now") this._go(0);
     else if (action === "goal") this._moreInfo(this._lastModel?.goalEntity || this._lastModel?.goalId);
     else if (action === "ask-remove") this._setConfirm(el.dataset.id);
     else if (action === "keep") this._setConfirm(null);
@@ -687,6 +872,7 @@ class ShiftPayCard extends HTMLElement {
     try {
       await this._hass.callService("shift_pay", "remove_shift", { id });
       this._toast(this._t.removed);
+      if (this._offset) this._fetchReport(this._offset);
     } catch (err) {
       this._toast(err?.message || String(err));
     }
@@ -707,12 +893,17 @@ class ShiftPayCard extends HTMLElement {
     if (!m || m.error || !m.jobs.length) return;
     this._closeDialog();
     const dlg = document.createElement("shift-pay-dialog");
+    const base = this._lastModelBase || m;
+    const start = m.periodStart ? new Date(m.periodStart) : null;
     dlg.setup({
       hass: this._hass,
       strings: this._t,
       lang: this._lang,
-      jobs: m.jobs,
-      periodStart: m.periodStart,
+      jobs: base.jobs, // the current period's jobs carry the usual shift times
+      date: m.offset && start ? isoDay(start) : isoDay(new Date()),
+      onAdded: () => {
+        if (this._offset) this._fetchReport(this._offset);
+      },
       onDone: (msg) => {
         if (msg) this._toast(msg);
         this._closeDialog();
@@ -737,12 +928,12 @@ function j_find(jobs, name) {
 /* ------------------------------------------------------------------------ */
 
 class ShiftPayDialog extends HTMLElement {
-  setup({ hass, strings, lang, jobs, periodStart, onDone }) {
+  setup({ hass, strings, lang, jobs, date, onAdded, onDone }) {
     this.hass = hass;
     this._t = strings;
     this._lang = lang;
     this._jobs = jobs;
-    this._periodStart = periodStart;
+    this._onAdded = onAdded;
     this._onDone = onDone;
     let lastJob = null;
     try {
@@ -751,7 +942,7 @@ class ShiftPayDialog extends HTMLElement {
       /* storage can be blocked */
     }
     const job = jobs.find((j) => j.name === lastJob) || jobs.find((j) => !j.shiftList.length) || jobs[0];
-    this._state = { job: job.name, date: isoDay(new Date()), brk: "auto", note: "", busy: false, error: "" };
+    this._state = { job: job.name, date: date || isoDay(new Date()), brk: "auto", note: "", busy: false, error: "", added: "" };
     this._applyUsualTimes(job);
   }
 
@@ -864,9 +1055,11 @@ class ShiftPayDialog extends HTMLElement {
         <input id="sp-note" type="text" maxlength="120" value="${esc(st.note)}" placeholder="${esc(t.notePh)}" data-field="note">
 
         <div class="err" role="alert">${esc(st.error)}</div>
+        ${st.added ? `<div class="added" role="status"><ha-icon icon="mdi:check-circle"></ha-icon><span>${esc(st.added)}</span></div>` : ""}
 
         <div class="actions">
           <button type="button" class="ghost" data-act="close">${esc(t.cancel)}</button>
+          <button type="submit" class="ghost" data-mode="next" ${st.busy ? "disabled" : ""}>${esc(t.saveNext)}</button>
           <button type="submit" class="primary" ${st.busy ? "disabled" : ""}>${esc(st.busy ? t.saving : t.save)}</button>
         </div>
       </form>`;
@@ -889,7 +1082,7 @@ class ShiftPayDialog extends HTMLElement {
       });
       root.addEventListener("submit", (ev) => {
         ev.preventDefault();
-        this._submit();
+        this._submit(ev.submitter?.dataset?.mode === "next");
       });
     }
   }
@@ -918,7 +1111,7 @@ class ShiftPayDialog extends HTMLElement {
     if (sum) sum.textContent = this._summary();
   }
 
-  async _submit() {
+  async _submit(keepOpen = false) {
     const t = this._t;
     const st = this._state;
     if (st.busy) return;
@@ -931,6 +1124,7 @@ class ShiftPayDialog extends HTMLElement {
     if (st.note.trim()) data.description = st.note.trim();
     st.busy = true;
     st.error = "";
+    st.added = "";
     this._render();
     try {
       await this.hass.callService("shift_pay", "add_shift", data);
@@ -941,8 +1135,15 @@ class ShiftPayDialog extends HTMLElement {
       }
       const day = parseDay(st.date);
       const when = `${new Intl.DateTimeFormat(this._lang, { weekday: "short", day: "numeric", month: "short" }).format(day)} ${st.start}–${st.end}`;
-      const inLast = this._periodStart && day < new Date(new Date(this._periodStart).toDateString());
-      this._close(inLast ? t.addedLast : fill(t.added, { job: st.job, when }));
+      this._onAdded?.();
+      if (!keepOpen) return this._close(fill(t.added, { job: st.job, when }));
+      // Ready for the next one: same job, times and break, the day after.
+      st.busy = false;
+      st.added = fill(t.addedInline, { when: `${st.job}, ${when}` });
+      st.date = isoDay(new Date(day.getTime() + 36 * 3600000));
+      st.note = "";
+      this._render();
+      this.shadowRoot.getElementById("sp-date")?.focus({ preventScroll: true });
     } catch (err) {
       st.busy = false;
       st.error = String(err?.message || err).replace(/^shift_pay\.add_shift:\s*/, "");
@@ -961,6 +1162,15 @@ ha-icon { display: inline-flex; --mdc-icon-size: 18px; }
 .dim { color: ${C.muted}; }
 .page-title { font-size: 30px; font-weight: 600; margin: 4px 4px 4px; letter-spacing: -.5px; }
 
+.pbar { display: flex; align-items: center; gap: 8px; background: ${C.card}; border-radius: 20px; padding: 8px; margin: 4px 0 8px; }
+.pbar .nav { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: ${C.soft}; flex: none; }
+.pbar .nav:hover { background: rgba(255,255,255,.06); color: ${C.text}; }
+.pbar .nav ha-icon { --mdc-icon-size: 26px; }
+.pmid { flex: 1; min-width: 0; text-align: center; }
+.pname { font-size: 17px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.ptag { font-size: 11px; font-weight: 500; color: ${C.accent}; background: rgba(56,242,233,.12); border-radius: 8px; padding: 2px 8px; }
+.pmeta { font-size: 12px; color: ${C.muted}; margin-top: 2px; }
+.pbar .now { height: 34px; padding: 0 14px; border-radius: 17px; background: rgba(255,255,255,.07); font-size: 13px; font-weight: 500; flex: none; }
 .grid { display: grid; gap: 8px 24px; grid-template-columns: minmax(0,1fr);
   grid-template-areas: "overview" "shifts" "jobs"; }
 @container (min-width: 760px) {
@@ -999,6 +1209,7 @@ ha-icon { display: inline-flex; --mdc-icon-size: 18px; }
 .kv .k { color: ${C.muted}; }
 .kv .v { text-align: right; white-space: nowrap; }
 .kv .v .dim { font-size: 12px; }
+.kv .v b { font-weight: 600; }
 .ov-foot { grid-column: 1 / -1; display: grid; gap: 8px; width: 100%; }
 .note { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: ${C.soft}; background: ${C.inner}; border-radius: 14px; padding: 10px 12px; line-height: 1.4; }
 .note ha-icon { color: ${C.accent}; flex: none; margin-top: 1px; }
@@ -1087,7 +1298,10 @@ input::-webkit-calendar-picker-indicator { filter: invert(.8); }
 .summary ha-icon { color: ${C.accent}; }
 .err { min-height: 18px; font-size: 13px; color: ${C.warn}; margin-top: 10px; }
 .err:empty { min-height: 0; margin: 0; }
-.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.added { display: flex; align-items: center; gap: 8px; font-size: 13px; color: ${C.soft}; background: ${C.inner}; border-radius: 12px; padding: 8px 12px; margin-top: 10px; }
+.added ha-icon { color: ${C.accent}; }
+.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+@media (max-width: 420px) { .actions .ghost, .actions .primary { padding: 0 14px; font-size: 14px; } }
 .ghost, .primary { height: 44px; padding: 0 20px; border-radius: 22px; font-size: 15px; font-weight: 600; }
 .ghost { background: rgba(255,255,255,.07); }
 .primary { background: ${C.accent}; color: ${C.accentInk}; }

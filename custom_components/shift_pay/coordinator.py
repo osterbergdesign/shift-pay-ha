@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .report import breakdown_dict, period_dict
 from .pay import (
     UTC,
     Adjustment,
@@ -143,6 +144,57 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
             a for a in self.adjustments
             if a.job_key == job_key and start.date() <= a.day < end.date()
         ]
+
+    # ---- any pay period, on demand ------------------------------------------
+
+    async def async_period_report(self, offset: int) -> dict[str, Any]:
+        """Pay for the period `offset` steps from the current one (-1 = last, 1 = next).
+
+        Reads the calendars for just that period, so it works for any month, and adds
+        manual shifts and amounts like the sensors do. Used by the shift_pay.get_period action.
+        """
+        tz = self.tz
+        now = dt_util.now()
+        jobs_out: list[dict[str, Any]] = []
+        for job in self.jobs:
+            period = pay_period(now, job.period_start_day, tz)
+            for _ in range(abs(offset)):
+                period = (
+                    previous_period(period, job.period_start_day, tz)
+                    if offset < 0
+                    else pay_period(period[1], job.period_start_day, tz)
+                )
+            events: list[dict[str, Any]] = []
+            failed: list[str] = []
+            for entity_id in job.calendars:
+                try:
+                    events.extend(await self._fetch_events(entity_id, period[0], period[1]))
+                except Exception as err:  # noqa: BLE001 - report it, keep the rest
+                    failed.append(f"{entity_id}: {err}")
+            calendar_shifts = [s for s in (shift_from_event(e, tz, job) for e in events) if s]
+            seen = {(s.start.astimezone(UTC), s.end.astimezone(UTC)) for s in calendar_shifts}
+            mine = [m for m in self.manual_shifts if m.job_key == job.key]
+            in_calendar = {m.id for m in mine if (m.start.astimezone(UTC), m.end.astimezone(UTC)) in seen}
+            result = compute_job(job, calendar_shifts + [m.to_shift() for m in mine], now, tz, period, self.adjustments)
+            jobs_out.append(
+                {
+                    "name": job.name,
+                    "key": job.key,
+                    **period_dict(
+                        job,
+                        result,
+                        result.projected,
+                        tz=tz,
+                        adjustments=self.adjustments_for(job.key, period[0], period[1]),
+                        manual=self.manual_shifts_for(job.key, period[0], period[1]),
+                        in_calendar=in_calendar,
+                        error="; ".join(failed) or None,
+                    ),
+                    "so_far": breakdown_dict(result.so_far),
+                    "projected": breakdown_dict(result.projected),
+                }
+            )
+        return {"offset": offset, "jobs": jobs_out}
 
     # ---- calendars ---------------------------------------------------------
 

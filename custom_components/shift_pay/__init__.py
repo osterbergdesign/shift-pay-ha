@@ -61,6 +61,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN, "add_shift", add_shift, supports_response=SupportsResponse.OPTIONAL
     )
     hass.services.async_register(DOMAIN, "remove_shift", remove_shift)
+
+    async def get_period(call: ServiceCall) -> ServiceResponse:
+        try:
+            offset = int(call.data.get("offset", 0))
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError("shift_pay.get_period: offset must be a whole number") from err
+        if not -36 <= offset <= 12:
+            raise HomeAssistantError("shift_pay.get_period: offset must be between -36 and 12")
+        return await _coordinator(hass).async_period_report(offset)
+
+    hass.services.async_register(DOMAIN, "get_period", get_period, supports_response=SupportsResponse.ONLY)
     await _async_register_card(hass)
     return True
 
