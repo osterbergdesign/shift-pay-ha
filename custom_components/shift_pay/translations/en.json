@@ -17,7 +17,8 @@
           "vacation_pay_paid_monthly": "Vacation pay is paid out every month",
           "vacation_pay_percent": "Vacation pay percent",
           "exclude_filter": "Skip events matching",
-          "period_start_day": "Pay period starts on day"
+          "period_start_day": "Pay period starts on day",
+          "payday": "Payday"
         },
         "data_description": {
           "calendars": "Pick one or more. Adding a Local Calendar for shifts missing from the work calendar is a good idea.",
@@ -28,7 +29,8 @@
           "vacation_pay_paid_monthly": "Turn off if the payslip has no vacation pay line. It is then shown as earned but not paid.",
           "vacation_pay_percent": "Leave empty for the agreement's value (Handels 13 %, otherwise 12 %).",
           "exclude_filter": "Optional regular expression, e.g. semester|ledig|sjuk",
-          "period_start_day": "1 if the pay period is a calendar month."
+          "period_start_day": "The first day the payslip covers, not the payday. 1 if the pay period is a calendar month.",
+          "payday": "Day of the month after the period when the pay arrives. On a weekend or holiday, the weekday before counts."
         }
       },
       "bensin": {
@@ -90,7 +92,8 @@
           "vacation_pay_paid_monthly": "Vacation pay is paid out every month",
           "vacation_pay_percent": "Vacation pay percent",
           "exclude_filter": "Skip events matching",
-          "period_start_day": "Pay period starts on day"
+          "period_start_day": "Pay period starts on day",
+          "payday": "Payday"
         },
         "data_description": {
           "calendars": "Pick one or more. Adding a Local Calendar for shifts missing from the work calendar is a good idea.",
@@ -101,7 +104,8 @@
           "vacation_pay_paid_monthly": "Turn off if the payslip has no vacation pay line. It is then shown as earned but not paid.",
           "vacation_pay_percent": "Leave empty for the agreement's value (Handels 13 %, otherwise 12 %).",
           "exclude_filter": "Optional regular expression, e.g. semester|ledig|sjuk",
-          "period_start_day": "1 if the pay period is a calendar month."
+          "period_start_day": "The first day the payslip covers, not the payday. 1 if the pay period is a calendar month.",
+          "payday": "Day of the month after the period when the pay arrives. On a weekend or holiday, the weekday before counts."
         }
       },
       "bensin": {

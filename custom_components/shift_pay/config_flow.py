@@ -75,6 +75,7 @@ def job_schema() -> vol.Schema:
             vol.Optional("vacation_pay_percent"): _num(0, 30, 0.1, "%"),
             vol.Optional("exclude_filter"): selector.TextSelector(),
             vol.Required("period_start_day", default=1): _num(1, 28, 1),
+            vol.Required("payday", default=25): _num(1, 31, 1),
         }
     )
 
@@ -113,6 +114,7 @@ def build_job(form: dict[str, Any], extra: dict[str, Any], keep: dict[str, Any] 
             else [],
             "vacation_pay_paid_monthly": bool(form["vacation_pay_paid_monthly"]),
             "period_start_day": int(form["period_start_day"]),
+            "payday": int(form.get("payday") or 25),
         }
     )
     if form.get("vacation_pay_percent") is not None:
@@ -140,6 +142,7 @@ def form_from_job(job: dict[str, Any]) -> dict[str, Any]:
         "break_minutes": brk.get("minutes", 0),
         "vacation_pay_paid_monthly": job.get("vacation_pay_paid_monthly", True),
         "period_start_day": job.get("period_start_day", 1),
+        "payday": job.get("payday", 25),
     }
     if "vacation_pay_percent" in job:
         form["vacation_pay_percent"] = job["vacation_pay_percent"]
