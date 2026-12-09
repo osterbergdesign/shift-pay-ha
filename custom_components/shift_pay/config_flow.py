@@ -9,8 +9,12 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-import voluptuous as vol
 import yaml
+
+try:  # Home Assistant validates flows with probatio; older versions use voluptuous.
+    import probatio as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -235,6 +239,11 @@ class ShiftPayConfigFlow(_JobSteps, config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _save_job(self, job: dict[str, Any]):
         self._jobs.append(job)
+        self._form, self._editing = {}, None
+        return await self.async_step_more()
+
+    async def async_step_more(self, user_input: dict[str, Any] | None = None):
+        # Home Assistant requires a step method for every step id it shows, menus included.
         return self.async_show_menu(step_id="more", menu_options=["job", "finish"])
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None):
