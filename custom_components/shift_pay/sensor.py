@@ -169,7 +169,10 @@ class JobSensor(_Base):
             "vacation_pay_percent": job.vacation_pay_percent,
             "tax_mode": f"table {job.tax_table}" if job.tax_mode == "table" else f"{job.tax_percent:g} %",
         }
-        if period.tax_year_used and period.tax_year_used != period.period_start.year:
+        if period.payday:
+            attrs["payday"] = period.payday.isoformat()
+        pay_year = period.payday.year if period.payday else period.period_start.year
+        if period.tax_year_used and period.tax_year_used != pay_year:
             attrs["tax_rules_year"] = period.tax_year_used
         attrs.update(_breakdown_attrs(breakdown))
         adjustments = self.coordinator.adjustments_for(self._job_key, period.period_start, period.period_end)
@@ -269,7 +272,8 @@ class TotalSensor(_Base):
         if len(table_jobs) >= 2:
             # Each employer applies grundavdrag and jobbskatteavdrag on its own share,
             # so together they withhold less than the table would on the combined pay.
-            year = next(iter(selected.values()))[0].period_start.year
+            first = next(iter(selected.values()))[0]
+            year = first.payday.year if first.payday else first.period_start.year
             combined = monthly_table_tax(totals["gross"], table_jobs[0].tax_table or 34, year)
             attrs["tax_if_one_employer"] = combined
             attrs["possible_underwithholding"] = _r(max(0.0, combined - totals["tax"]))

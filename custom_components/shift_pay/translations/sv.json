@@ -17,7 +17,8 @@
           "vacation_pay_paid_monthly": "Semesterersättningen betalas ut varje månad",
           "vacation_pay_percent": "Semesterersättning i procent",
           "exclude_filter": "Hoppa över händelser som matchar",
-          "period_start_day": "Löneperioden börjar dag"
+          "period_start_day": "Löneperioden börjar dag",
+          "payday": "Lönedag"
         },
         "data_description": {
           "calendars": "Välj en eller flera. Lägg gärna till en lokal kalender för pass som saknas i jobbkalendern.",
@@ -28,7 +29,8 @@
           "vacation_pay_paid_monthly": "Stäng av om lönebeskedet inte har någon rad för semesterersättning. Den visas då som intjänad men inte utbetald.",
           "vacation_pay_percent": "Lämna tomt för avtalets värde (Handels 13 %, annars 12 %).",
           "exclude_filter": "Valfritt, reguljärt uttryck, t.ex. semester|ledig|sjuk",
-          "period_start_day": "1 om löneperioden är en kalendermånad."
+          "period_start_day": "Första dagen som lönebeskedet täcker, inte lönedagen. 1 om löneperioden är en kalendermånad.",
+          "payday": "Dag i månaden efter perioden då lönen kommer. Faller den på en helg eller helgdag räknas vardagen före."
         }
       },
       "bensin": {
@@ -90,7 +92,8 @@
           "vacation_pay_paid_monthly": "Semesterersättningen betalas ut varje månad",
           "vacation_pay_percent": "Semesterersättning i procent",
           "exclude_filter": "Hoppa över händelser som matchar",
-          "period_start_day": "Löneperioden börjar dag"
+          "period_start_day": "Löneperioden börjar dag",
+          "payday": "Lönedag"
         },
         "data_description": {
           "calendars": "Välj en eller flera. Lägg gärna till en lokal kalender för pass som saknas i jobbkalendern.",
@@ -101,7 +104,8 @@
           "vacation_pay_paid_monthly": "Stäng av om lönebeskedet inte har någon rad för semesterersättning. Den visas då som intjänad men inte utbetald.",
           "vacation_pay_percent": "Lämna tomt för avtalets värde (Handels 13 %, annars 12 %).",
           "exclude_filter": "Valfritt, reguljärt uttryck, t.ex. semester|ledig|sjuk",
-          "period_start_day": "1 om löneperioden är en kalendermånad."
+          "period_start_day": "Första dagen som lönebeskedet täcker, inte lönedagen. 1 om löneperioden är en kalendermånad.",
+          "payday": "Dag i månaden efter perioden då lönen kommer. Faller den på en helg eller helgdag räknas vardagen före."
         }
       },
       "bensin": {

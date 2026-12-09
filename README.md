@@ -89,7 +89,10 @@ Ta bort ett belopp med `shift_pay.remove_adjustment`. Id:t står i attributen.
 
 ## Bra att veta
 * **Två arbetsgivare som båda drar enligt skattetabell** drar tillsammans för lite skatt, eftersom båda ger dig grundavdrag och jobbskatteavdrag. Netto-sensorerna för totalen visar då `possible_underwithholding`, alltså ungefär hur mycket du kan få betala tillbaka per månad.
-* **Lönen kommer månaden efter:** målet gäller den månad du jobbar, och pengarna kommer på lönedagen månaden efter.
+* **Lönen kommer månaden efter:** målet gäller den period du jobbar, och pengarna kommer på lönedagen månaden efter. Ställ in två saker per jobb:
+  * **Löneperioden börjar dag:** första dagen som lönebeskedet täcker, inte lönedagen. 1 om perioden är en kalendermånad (december jobbas, betalas i januari).
+  * **Lönedag:** dagen lönen kommer månaden efter perioden (standard 25). Faller den på en helg, helgdag, julafton, nyårsafton eller midsommarafton räknas vardagen före.
+  * Skatten dras med skattetabellen för lönedagens år, så decemberpass som betalas i januari skattas med det nya årets tabell. Attributet `payday` visar datumet.
 * **Detta räknas inte automatiskt:** övertid/mertid, sjuklön och jämkning. Lägg in mertid som ett manuellt belopp.
 * **Skattereglerna är för 2026.** Från januari används 2026 års värden tills de uppdateras, och attributet `tax_rules_year` visar när det sker.
 

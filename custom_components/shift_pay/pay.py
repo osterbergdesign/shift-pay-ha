@@ -14,6 +14,7 @@ What it does, per job and pay period:
 
 from __future__ import annotations
 
+import calendar
 import functools
 import math
 import re
@@ -213,6 +214,7 @@ class JobConfig:
     breaks: list[BreakRule] = field(default_factory=list)
     break_position: str = "middle"
     period_start_day: int = 1
+    payday: int = 25  # day of the month after the period when the pay arrives
     rate_changes: list[RateChange] = field(default_factory=list)
     include_filter: re.Pattern[str] | None = None
     exclude_filter: re.Pattern[str] | None = None
@@ -565,6 +567,9 @@ def parse_job(raw: Any, index: int) -> JobConfig:
     psd = int(_parse_float(raw.get("period_start_day", 1), f"{where}.period_start_day"))
     if not 1 <= psd <= 28:
         raise ConfigError(f"{where}.period_start_day: must be 1-28")
+    payday = int(_parse_float(raw.get("payday", 25), f"{where}.payday"))
+    if not 1 <= payday <= 31:
+        raise ConfigError(f"{where}.payday: must be 1-31")
 
     changes = []
     for i, c in enumerate(raw.get("rate_changes", []) or []):
@@ -605,6 +610,7 @@ def parse_job(raw: Any, index: int) -> JobConfig:
         breaks=breaks,
         break_position=position,
         period_start_day=psd,
+        payday=payday,
         rate_changes=changes,
         include_filter=_regex("include_filter"),
         exclude_filter=_regex("exclude_filter"),
@@ -827,6 +833,24 @@ class JobResult:
     shifts: list[ShiftDetail]
     tax_year_used: int | None = None
     previous: JobResult | None = None  # the pay period before this one
+    payday: date | None = None  # when this period's pay arrives
+
+
+_BANKS_CLOSED = frozenset({"holiday", "julafton", "nyarsafton", "midsommarafton"})
+
+
+def payout_date(period_end: datetime, payday: int, tz: ZoneInfo) -> date:
+    """When a period's pay arrives: `payday` in the month after the period's last day.
+
+    A payday on a weekend, a public holiday, julafton, nyårsafton or midsommarafton
+    moves back to the weekday before, as Swedish employers pay.
+    """
+    last = (period_end.astimezone(tz) - timedelta(days=1)).date()  # period_end is exclusive
+    y, m = (last.year + 1, 1) if last.month == 12 else (last.year, last.month + 1)
+    d = date(y, m, min(payday, calendar.monthrange(y, m)[1]))
+    while d.weekday() >= 5 or _year_tags(d.year).get(d, frozenset()) & _BANKS_CLOSED:
+        d -= timedelta(days=1)
+    return d
 
 
 def previous_period(period: tuple[datetime, datetime], start_day: int, tz: ZoneInfo) -> tuple[datetime, datetime]:
@@ -929,11 +953,14 @@ def compute_job(
             if adj.vacation_pay:
                 bd.extras_vacation_base += adj.amount
 
-    year = p_start.year
+    # Tax is withheld when the pay is paid out, so the payday's year picks the tax table:
+    # December's shifts are paid in January and taxed with the new year's table.
+    payday = payout_date(p_end, job.payday, tz)
+    year = payday.year
     finalize(so_far, job, year)
     finalize(projected, job, year)
     used = tax_params_for(year)[0] if job.tax_mode == "table" else None
-    return JobResult(job.key, p_start, p_end, so_far, projected, details, used)
+    return JobResult(job.key, p_start, p_end, so_far, projected, details, used, payday=payday)
 
 
 # ---------------------------------------------------------------------------
@@ -1121,7 +1148,7 @@ def plan_goal(goal: float, jobs: list[JobConfig], results: dict[str, JobResult],
         hours, value, based_on = _typical_shift(job, result)
         factor = 1 + job.vacation_pay_percent / 100.0 if job.vacation_paid_monthly else 1.0
         per_shift = value * factor
-        year = result.period_start.year
+        year = result.payday.year if result.payday else result.period_start.year
         start_gross = result.projected.gross
 
         def net_at(n: int) -> float:

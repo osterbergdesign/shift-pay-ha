@@ -9,7 +9,7 @@
  *   entity: sensor.shift_pay_goal_remaining   # found automatically if left out
  *   title: Shift pay                          # big title above the card (for phone layouts)
  */
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.2.0";
 
 const C = {
   card: "#1e2022",
@@ -39,7 +39,11 @@ const STRINGS = {
     earned: "Earned so far",
     withBooked: "With all booked shifts",
     payday: "Next payday",
+    paydayOn: "Payday {d}",
+    paidOn: "Paid {d}",
+    paidOut: "paid out",
     lastPeriod: "last period",
+    paysOn: "paid {d}",
     net: "net",
     legendEarned: "Earned",
     legendBooked: "Booked",
@@ -118,7 +122,11 @@ const STRINGS = {
     earned: "Tjänat hittills",
     withBooked: "Med alla inbokade pass",
     payday: "Nästa lönedag",
+    paydayOn: "Lönedag {d}",
+    paidOn: "Betalades {d}",
+    paidOut: "utbetald",
     lastPeriod: "förra perioden",
+    paysOn: "betalas {d}",
     net: "netto",
     legendEarned: "Tjänat",
     legendBooked: "Inbokat",
@@ -206,6 +214,11 @@ const parseDay = (iso) => {
   const [y, m, d] = String(iso).split("-").map((x) => parseInt(x, 10));
   return new Date(y, m - 1, d);
 };
+
+function sameOrNull(list) {
+  const vals = list.filter(Boolean);
+  return vals.length && vals.every((v) => v === vals[0]) ? vals[0] : null;
+}
 
 function fill(template, values) {
   return template.replace(/\{(\w+)\}/g, (_, k) => (k in values ? values[k] : `{${k}}`));
@@ -336,6 +349,8 @@ class ShiftPayCard extends HTMLElement {
         lastManual: last?.attributes?.manual_shifts || [],
         periodStart: pa.period_start || na.period_start,
         periodEnd: pa.period_end || na.period_end,
+        payday: pa.payday || na.payday || null,
+        lastPayday: last?.attributes?.payday || null,
         needed: need ? (need.state === "unknown" || need.state === "unavailable" ? null : parseInt(need.state, 10)) : null,
         perShift: num(need?.attributes?.net_per_extra_shift),
         warnings: [...(pa.warnings || []), ...(na.warnings || [])].filter((w, i, a) => a.indexOf(w) === i),
@@ -352,13 +367,15 @@ class ShiftPayCard extends HTMLElement {
       remaining: num(hass.states[goalId].state),
       soFar: totalNet ? num(totalNet.state) : sum((j) => j.netSoFar),
       booked: st(ent.net_projected) ? num(st(ent.net_projected).state) : sum((j) => j.netBooked),
-      payday: st(ent.net_last_month) ? num(st(ent.net_last_month).state) : sum((j) => j.lastNet),
+      paydayNet: st(ent.net_last_month) ? num(st(ent.net_last_month).state) : sum((j) => j.lastNet),
       hoursSoFar: sum((j) => j.hoursSoFar),
       hoursBooked: sum((j) => j.hoursBooked),
       underwithholding: num(totalNet?.attributes?.possible_underwithholding),
       jobs,
       periodStart: jobs.find((j) => j.periodStart)?.periodStart,
       periodEnd: jobs.find((j) => j.periodEnd)?.periodEnd,
+      payday: sameOrNull(jobs.map((j) => j.payday)),
+      lastPayday: sameOrNull(jobs.map((j) => j.lastPayday)),
     };
   }
 
@@ -394,12 +411,17 @@ class ShiftPayCard extends HTMLElement {
     return `<div class="heading"><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span>${extra}</div>`;
   }
 
+  _day(iso) {
+    return iso ? new Intl.DateTimeFormat(this._lang, { day: "numeric", month: "short" }).format(parseDay(iso)) : "";
+  }
+
   _periodText(m) {
     if (!m.periodStart || !m.periodEnd) return "";
     const s = new Date(m.periodStart);
     const e = new Date(new Date(m.periodEnd).getTime() - 86400000);
     const f = new Intl.DateTimeFormat(this._lang, { day: "numeric", month: "short" });
-    return `${f.format(s)} – ${f.format(e)}`;
+    const range = `${f.format(s)} – ${f.format(e)}`;
+    return m.payday ? `${range} · ${fill(this._t.paysOn, { d: this._day(m.payday) })}` : range;
   }
 
   _ring(m) {
@@ -445,11 +467,14 @@ class ShiftPayCard extends HTMLElement {
   _overview(m) {
     const t = this._t;
     const pct = m.goal > 0 ? Math.min(999, Math.round((m.booked / m.goal) * 100)) : 0;
+    const lastPaid = m.lastPayday && m.lastPayday < isoDay(new Date());
+    const paydayLabel = !m.lastPayday ? t.payday : fill(lastPaid ? t.paidOn : t.paydayOn, { d: this._day(m.lastPayday) });
+    const paydayNote = lastPaid ? t.paidOut : t.lastPeriod;
     const rows = [
       [t.worked, `${fmtHours(m.hoursSoFar)} <span class="dim">${esc(fill(t.ofBooked, { h: fmtHours(m.hoursBooked) }))}</span>`],
       [t.earned, `${kr(m.soFar)} kr <span class="dim">${esc(t.net)}</span>`],
       [t.withBooked, `${kr(m.booked)} kr <span class="dim">${esc(t.net)}</span>`],
-      [t.payday, `${kr(m.payday)} kr <span class="dim">${esc(t.lastPeriod)}</span>`],
+      [paydayLabel, `${kr(m.paydayNet)} kr <span class="dim">${esc(paydayNote)}</span>`],
     ]
       .map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`)
       .join("");
@@ -520,7 +545,12 @@ class ShiftPayCard extends HTMLElement {
               <span>${esc(fill(t.hoursLine, { w: fmtHours(j.hoursSoFar), b: fmtHours(j.hoursBooked) }))}</span>
               <span>${kr(j.netSoFar)} → ${kr(j.netBooked)} kr</span>
             </div>
-            <div class="job-meta dim">${Number.isFinite(j.hourly) ? esc(fill(t.hourly, { kr: j.hourly.toLocaleString("sv-SE", { minimumFractionDigits: 2 }) })) : ""}</div>
+            <div class="job-meta dim">${esc(
+              [
+                Number.isFinite(j.hourly) ? fill(t.hourly, { kr: j.hourly.toLocaleString("sv-SE", { minimumFractionDigits: 2 }) }) : "",
+                j.payday ? fill(t.paysOn, { d: this._day(j.payday) }) : "",
+              ].filter(Boolean).join(" · ")
+            )}</div>
             ${warn}
           </div>`;
       })
@@ -629,7 +659,7 @@ class ShiftPayCard extends HTMLElement {
       <div class="box shifts">
         ${list}
         ${staleRows ? `<div class="group">${esc(t.manual)}</div>${staleRows}` : ""}
-        ${lastRows ? `<div class="group">${esc(t.lastPeriodTitle)} <span class="dim">· ${esc(t.lastPeriodNote)}</span></div>${lastRows}` : ""}
+        ${lastRows ? `<div class="group">${esc(t.lastPeriodTitle)} <span class="dim">· ${esc(m.lastPayday ? fill(t.paysOn, { d: this._day(m.lastPayday) }) : t.lastPeriodNote)}</span></div>${lastRows}` : ""}
         ${all.length ? `<div class="foot dim">${esc(t.beforeTax)}</div>` : ""}
       </div>`;
   }
