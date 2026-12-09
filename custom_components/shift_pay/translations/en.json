@@ -1,0 +1,162 @@
+{
+  "config": {
+    "step": {
+      "job": {
+        "title": "Add a job",
+        "description": "One job at a time. Everything you enter is stored only in your own Home Assistant.",
+        "data": {
+          "name": "Job name",
+          "calendars": "Calendars with your shifts",
+          "agreement": "Collective agreement",
+          "hourly_rate": "Hourly wage",
+          "tax_mode": "Tax withholding",
+          "tax_table": "Tax table",
+          "tax_percent": "Tax percent",
+          "break_over_hours": "Unpaid break on shifts longer than",
+          "break_minutes": "Break length",
+          "vacation_pay_paid_monthly": "Vacation pay is paid out every month",
+          "vacation_pay_percent": "Vacation pay percent",
+          "exclude_filter": "Skip events matching",
+          "period_start_day": "Pay period starts on day"
+        },
+        "data_description": {
+          "calendars": "Pick one or more. Adding a Local Calendar for shifts missing from the work calendar is a good idea.",
+          "tax_mode": "Tax table if the payslip shows one (main employer), otherwise a fixed percent (usually 30 % for a second job).",
+          "tax_table": "The table number on your payslip, e.g. 34. Only used with the tax table.",
+          "tax_percent": "Only used with a fixed percent.",
+          "break_minutes": "0 = no automatic break. You can also write e.g. \"rast 45\" in a calendar event.",
+          "vacation_pay_paid_monthly": "Turn off if the payslip has no vacation pay line. It is then shown as earned but not paid.",
+          "vacation_pay_percent": "Leave empty for the agreement's value (Handels 13 %, otherwise 12 %).",
+          "exclude_filter": "Optional regular expression, e.g. semester|ledig|sjuk",
+          "period_start_day": "1 if the pay period is a calendar month."
+        }
+      },
+      "bensin": {
+        "title": "OB amounts, Bensin- och garageavtalet",
+        "description": "Kronor per hour. Prefilled with the 2026/27 amounts. Change them when the agreement raises them (usually 1 May).",
+        "data": {
+          "ob_enkel": "Single OB (weekdays 00–07 and 19–24)",
+          "ob_dubbel": "Double OB (Monday 00–07, Saturday and Sunday)",
+          "ob_storhelg": "Holiday OB (public holidays and major holidays, plus 00–07 the day after)"
+        }
+      },
+      "custom_rules": {
+        "title": "Custom OB rules",
+        "description": "Write the rules as YAML. days can be mon–sun, weekday, weekend, holiday, storhelg, julafton, nyarsafton, midsommarafton, day_after_holiday and more. Give amount (kr per hour) or percent (of the hourly wage). Where several rules match, the best-paying one counts.",
+        "data": {
+          "ob_rules": "OB rules"
+        }
+      },
+      "more": {
+        "title": "More jobs?",
+        "menu_options": {
+          "job": "Add another job",
+          "finish": "Done"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Check the settings: {error}"
+    },
+    "abort": {
+      "already_configured": "Shift Pay is already added. Add more jobs under Configure.",
+      "single_instance_allowed": "Shift Pay is already added. Add more jobs under Configure."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shift Pay",
+        "menu_options": {
+          "add_job": "Add a job",
+          "edit_job": "Edit a job",
+          "remove_job": "Remove jobs",
+          "settings": "Settings"
+        }
+      },
+      "job": {
+        "title": "Add a job",
+        "description": "One job at a time. Everything you enter is stored only in your own Home Assistant.",
+        "data": {
+          "name": "Job name",
+          "calendars": "Calendars with your shifts",
+          "agreement": "Collective agreement",
+          "hourly_rate": "Hourly wage",
+          "tax_mode": "Tax withholding",
+          "tax_table": "Tax table",
+          "tax_percent": "Tax percent",
+          "break_over_hours": "Unpaid break on shifts longer than",
+          "break_minutes": "Break length",
+          "vacation_pay_paid_monthly": "Vacation pay is paid out every month",
+          "vacation_pay_percent": "Vacation pay percent",
+          "exclude_filter": "Skip events matching",
+          "period_start_day": "Pay period starts on day"
+        },
+        "data_description": {
+          "calendars": "Pick one or more. Adding a Local Calendar for shifts missing from the work calendar is a good idea.",
+          "tax_mode": "Tax table if the payslip shows one (main employer), otherwise a fixed percent (usually 30 % for a second job).",
+          "tax_table": "The table number on your payslip, e.g. 34. Only used with the tax table.",
+          "tax_percent": "Only used with a fixed percent.",
+          "break_minutes": "0 = no automatic break. You can also write e.g. \"rast 45\" in a calendar event.",
+          "vacation_pay_paid_monthly": "Turn off if the payslip has no vacation pay line. It is then shown as earned but not paid.",
+          "vacation_pay_percent": "Leave empty for the agreement's value (Handels 13 %, otherwise 12 %).",
+          "exclude_filter": "Optional regular expression, e.g. semester|ledig|sjuk",
+          "period_start_day": "1 if the pay period is a calendar month."
+        }
+      },
+      "bensin": {
+        "title": "OB amounts, Bensin- och garageavtalet",
+        "description": "Kronor per hour. Prefilled with the 2026/27 amounts. Change them when the agreement raises them (usually 1 May).",
+        "data": {
+          "ob_enkel": "Single OB (weekdays 00–07 and 19–24)",
+          "ob_dubbel": "Double OB (Monday 00–07, Saturday and Sunday)",
+          "ob_storhelg": "Holiday OB (public holidays and major holidays, plus 00–07 the day after)"
+        }
+      },
+      "custom_rules": {
+        "title": "Custom OB rules",
+        "description": "Write the rules as YAML. days can be mon–sun, weekday, weekend, holiday, storhelg, julafton, nyarsafton, midsommarafton, day_after_holiday and more. Give amount (kr per hour) or percent (of the hourly wage). Where several rules match, the best-paying one counts.",
+        "data": {
+          "ob_rules": "OB rules"
+        }
+      },
+      "edit_job": {
+        "title": "Which job do you want to edit?",
+        "data": {
+          "job": "Job"
+        }
+      },
+      "remove_job": {
+        "title": "Remove jobs",
+        "data": {
+          "jobs": "Jobs to remove"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "scan_interval_minutes": "Read the calendars every (minutes)"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Check the settings: {error}",
+      "keep_one": "At least one job must remain."
+    }
+  },
+  "selector": {
+    "agreement": {
+      "options": {
+        "handels_detaljhandel": "Handels – Detaljhandelsavtalet (OB 50/70/100 %, vacation 13 %)",
+        "bensin_garage": "Transport – Bensin- och garageavtalet (OB in kronor)",
+        "custom": "Custom OB rules"
+      }
+    },
+    "tax_mode": {
+      "options": {
+        "table": "Tax table",
+        "percent": "Fixed percent"
+      }
+    }
+  }
+}

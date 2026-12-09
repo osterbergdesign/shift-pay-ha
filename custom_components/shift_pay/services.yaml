@@ -1,0 +1,56 @@
+add_adjustment:
+  name: Add pay adjustment
+  description: >-
+    Add a kronor amount to a job's pay for a date, for things the calendar can't show:
+    mertid/övertid supplement, bonus, or a deduction (negative amount).
+    For a missed shift, add it to a Local Calendar selected for the job instead.
+  fields:
+    job:
+      name: Job
+      description: The job name you entered when setting up Shift Pay.
+      required: true
+      example: Butik
+      selector:
+        text:
+    date:
+      name: Date
+      description: The day it was earned. It counts in that day's pay period. Defaults to today.
+      required: false
+      selector:
+        date:
+    amount:
+      name: Amount
+      description: Gross kr before tax. Negative for a deduction.
+      required: true
+      example: 500
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          mode: box
+          unit_of_measurement: SEK
+    description:
+      name: Description
+      required: false
+      example: Mertidstillägg 70 %
+      selector:
+        text:
+    vacation_pay:
+      name: Earns semesterersättning
+      description: Include this amount when calculating semesterersättning.
+      required: false
+      default: true
+      selector:
+        boolean:
+
+remove_adjustment:
+  name: Remove pay adjustment
+  description: Remove an adjustment. The ids are listed in the job's net pay sensor attributes under "adjustments".
+  fields:
+    id:
+      name: Id
+      required: true
+      example: 3f2a9c1b
+      selector:
+        text:

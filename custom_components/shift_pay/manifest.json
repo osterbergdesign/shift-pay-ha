@@ -1,0 +1,14 @@
+{
+  "domain": "shift_pay",
+  "name": "Shift Pay",
+  "codeowners": ["@osterbergdesign"],
+  "config_flow": true,
+  "dependencies": ["calendar"],
+  "documentation": "https://github.com/osterbergdesign/shift-pay-ha",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/osterbergdesign/shift-pay-ha/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

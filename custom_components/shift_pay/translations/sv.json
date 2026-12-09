@@ -1,0 +1,162 @@
+{
+  "config": {
+    "step": {
+      "job": {
+        "title": "Lägg till ett jobb",
+        "description": "Ett jobb i taget. Allt du fyller i sparas bara i din egen Home Assistant.",
+        "data": {
+          "name": "Namn på jobbet",
+          "calendars": "Kalendrar med dina pass",
+          "agreement": "Kollektivavtal",
+          "hourly_rate": "Timlön",
+          "tax_mode": "Skatteavdrag",
+          "tax_table": "Skattetabell",
+          "tax_percent": "Skatt i procent",
+          "break_over_hours": "Obetald rast på pass längre än",
+          "break_minutes": "Rastens längd",
+          "vacation_pay_paid_monthly": "Semesterersättningen betalas ut varje månad",
+          "vacation_pay_percent": "Semesterersättning i procent",
+          "exclude_filter": "Hoppa över händelser som matchar",
+          "period_start_day": "Löneperioden börjar dag"
+        },
+        "data_description": {
+          "calendars": "Välj en eller flera. Lägg gärna till en lokal kalender för pass som saknas i jobbkalendern.",
+          "tax_mode": "Skattetabell om jobbet drar enligt tabell (står på lönebeskedet), annars fast procent (oftast 30 % för extrajobb).",
+          "tax_table": "Tabellnumret på lönebeskedet, t.ex. 34. Används bara med skattetabell.",
+          "tax_percent": "Används bara med fast procent.",
+          "break_minutes": "0 = ingen automatisk rast. Du kan också skriva t.ex. \"rast 45\" i en kalenderhändelse.",
+          "vacation_pay_paid_monthly": "Stäng av om lönebeskedet inte har någon rad för semesterersättning. Den visas då som intjänad men inte utbetald.",
+          "vacation_pay_percent": "Lämna tomt för avtalets värde (Handels 13 %, annars 12 %).",
+          "exclude_filter": "Valfritt, reguljärt uttryck, t.ex. semester|ledig|sjuk",
+          "period_start_day": "1 om löneperioden är en kalendermånad."
+        }
+      },
+      "bensin": {
+        "title": "OB-belopp, Bensin- och garageavtalet",
+        "description": "Kronor per timme. Förifyllt med beloppen för avtalsåret 2026/27. Ändra när avtalet höjs (vanligen 1 maj).",
+        "data": {
+          "ob_enkel": "Enkelt OB (vardagar 00–07 och 19–24)",
+          "ob_dubbel": "Dubbelt OB (måndag 00–07, lördag och söndag)",
+          "ob_storhelg": "Storhelg (röda dagar och storhelger, plus 00–07 dagen efter)"
+        }
+      },
+      "custom_rules": {
+        "title": "Egna OB-regler",
+        "description": "Skriv reglerna som YAML. days kan vara mon–sun, weekday, weekend, holiday, storhelg, julafton, nyarsafton, midsommarafton, day_after_holiday med flera. Ange amount (kr per timme) eller percent (procent av timlönen). Där flera regler gäller räknas den som ger mest.",
+        "data": {
+          "ob_rules": "OB-regler"
+        }
+      },
+      "more": {
+        "title": "Fler jobb?",
+        "menu_options": {
+          "job": "Lägg till ett jobb till",
+          "finish": "Klar"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Kontrollera inställningarna: {error}"
+    },
+    "abort": {
+      "already_configured": "Shift Pay är redan tillagd. Lägg till fler jobb via Konfigurera.",
+      "single_instance_allowed": "Shift Pay är redan tillagd. Lägg till fler jobb via Konfigurera."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shift Pay",
+        "menu_options": {
+          "add_job": "Lägg till jobb",
+          "edit_job": "Ändra ett jobb",
+          "remove_job": "Ta bort jobb",
+          "settings": "Inställningar"
+        }
+      },
+      "job": {
+        "title": "Lägg till ett jobb",
+        "description": "Ett jobb i taget. Allt du fyller i sparas bara i din egen Home Assistant.",
+        "data": {
+          "name": "Namn på jobbet",
+          "calendars": "Kalendrar med dina pass",
+          "agreement": "Kollektivavtal",
+          "hourly_rate": "Timlön",
+          "tax_mode": "Skatteavdrag",
+          "tax_table": "Skattetabell",
+          "tax_percent": "Skatt i procent",
+          "break_over_hours": "Obetald rast på pass längre än",
+          "break_minutes": "Rastens längd",
+          "vacation_pay_paid_monthly": "Semesterersättningen betalas ut varje månad",
+          "vacation_pay_percent": "Semesterersättning i procent",
+          "exclude_filter": "Hoppa över händelser som matchar",
+          "period_start_day": "Löneperioden börjar dag"
+        },
+        "data_description": {
+          "calendars": "Välj en eller flera. Lägg gärna till en lokal kalender för pass som saknas i jobbkalendern.",
+          "tax_mode": "Skattetabell om jobbet drar enligt tabell (står på lönebeskedet), annars fast procent (oftast 30 % för extrajobb).",
+          "tax_table": "Tabellnumret på lönebeskedet, t.ex. 34. Används bara med skattetabell.",
+          "tax_percent": "Används bara med fast procent.",
+          "break_minutes": "0 = ingen automatisk rast. Du kan också skriva t.ex. \"rast 45\" i en kalenderhändelse.",
+          "vacation_pay_paid_monthly": "Stäng av om lönebeskedet inte har någon rad för semesterersättning. Den visas då som intjänad men inte utbetald.",
+          "vacation_pay_percent": "Lämna tomt för avtalets värde (Handels 13 %, annars 12 %).",
+          "exclude_filter": "Valfritt, reguljärt uttryck, t.ex. semester|ledig|sjuk",
+          "period_start_day": "1 om löneperioden är en kalendermånad."
+        }
+      },
+      "bensin": {
+        "title": "OB-belopp, Bensin- och garageavtalet",
+        "description": "Kronor per timme. Förifyllt med beloppen för avtalsåret 2026/27. Ändra när avtalet höjs (vanligen 1 maj).",
+        "data": {
+          "ob_enkel": "Enkelt OB (vardagar 00–07 och 19–24)",
+          "ob_dubbel": "Dubbelt OB (måndag 00–07, lördag och söndag)",
+          "ob_storhelg": "Storhelg (röda dagar och storhelger, plus 00–07 dagen efter)"
+        }
+      },
+      "custom_rules": {
+        "title": "Egna OB-regler",
+        "description": "Skriv reglerna som YAML. days kan vara mon–sun, weekday, weekend, holiday, storhelg, julafton, nyarsafton, midsommarafton, day_after_holiday med flera. Ange amount (kr per timme) eller percent (procent av timlönen). Där flera regler gäller räknas den som ger mest.",
+        "data": {
+          "ob_rules": "OB-regler"
+        }
+      },
+      "edit_job": {
+        "title": "Vilket jobb vill du ändra?",
+        "data": {
+          "job": "Jobb"
+        }
+      },
+      "remove_job": {
+        "title": "Ta bort jobb",
+        "data": {
+          "jobs": "Jobb att ta bort"
+        }
+      },
+      "settings": {
+        "title": "Inställningar",
+        "data": {
+          "scan_interval_minutes": "Läs kalendrarna var (minuter)"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Kontrollera inställningarna: {error}",
+      "keep_one": "Minst ett jobb måste finnas kvar."
+    }
+  },
+  "selector": {
+    "agreement": {
+      "options": {
+        "handels_detaljhandel": "Handels – Detaljhandelsavtalet (OB 50/70/100 %, semester 13 %)",
+        "bensin_garage": "Transport – Bensin- och garageavtalet (OB i kronor)",
+        "custom": "Egna OB-regler"
+      }
+    },
+    "tax_mode": {
+      "options": {
+        "table": "Skattetabell",
+        "percent": "Fast procent"
+      }
+    }
+  }
+}
