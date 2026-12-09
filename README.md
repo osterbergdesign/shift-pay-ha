@@ -106,6 +106,17 @@ title: Lön          # valfritt: stor rubrik ovanför kortet, bra på mobilen
 
 Det visar hur mycket du har jobbat och tjänat hittills, vad alla inbokade pass ger, hur mycket som saknas till målet och hur många pass till som behövs. Tryck på målet för att ändra det. Passen listas som kommande och jobbade, och de du lagt till själv kan tas bort.
 
+Med pilarna högst upp bläddrar du mellan löneperioder: förra perioden (märkt *Nästa lönedag* tills den är utbetald), tidigare månader och kommande. För varje period visas timmar, brutto, skatt och netto, lönedagen och alla pass. **Lägg till pass** föreslår då ett datum i den perioden, och *Lägg till & nästa* låter dig lägga in flera pass i rad.
+
+Samma siffror finns som tjänst:
+
+```yaml
+action: shift_pay.get_period
+data:
+  offset: -1      # 0 = nuvarande period, -1 = förra (nästa lönedag), 1 = nästa
+response_variable: lon
+```
+
 Eller med vanliga kort:
 
 ```yaml

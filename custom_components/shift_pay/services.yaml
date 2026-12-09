@@ -117,3 +117,22 @@ remove_shift:
       example: 3f2a9c1b
       selector:
         text:
+
+get_period:
+  name: Get a pay period
+  description: >-
+    Pay for any pay period, counted from the current one: 0 is this period, -1 the last one
+    (paid on the next payday), 1 the next one. Returns per job the period, payday, hours,
+    gross, tax, net (so far and with all booked shifts) and the shifts.
+  fields:
+    offset:
+      name: Periods from now
+      required: false
+      default: 0
+      example: -1
+      selector:
+        number:
+          min: -36
+          max: 12
+          step: 1
+          mode: box

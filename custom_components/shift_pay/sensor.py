@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, KIND_KEYS, TOTAL_KEY
 from .coordinator import ShiftPayCoordinator
 from .pay import JobResult, PayBreakdown, monthly_table_tax, plan_goal
+from .report import period_dict, r2
 
 CURRENCY = "SEK"
 
@@ -61,28 +62,7 @@ KINDS = (
 )
 
 
-def _r(x: float) -> float:
-    return round(x, 2)
-
-
-def _breakdown_attrs(b: PayBreakdown) -> dict[str, Any]:
-    attrs = {
-        "hours": _r(b.hours),
-        "base_pay": _r(b.base),
-        "ob_pay": _r(b.ob_total),
-        "ob_breakdown": {name: {"hours": _r(h), "kr": _r(kr)} for name, (h, kr) in b.ob.items()},
-        "gross": _r(b.gross),
-        "tax": _r(b.tax),
-        "net": _r(b.net),
-        "shifts": b.shifts,
-    }
-    if b.extras:
-        attrs["adjustments_total"] = _r(b.extras)
-    if b.vacation_paid:
-        attrs["vacation_pay"] = _r(b.vacation)
-    else:
-        attrs["vacation_pay_accrued_not_paid"] = _r(b.vacation)
-    return attrs
+_r = r2
 
 
 assert tuple(k.key for k in KINDS) == KIND_KEYS
@@ -160,62 +140,19 @@ class JobSensor(_Base):
         if selected is None or not self._kind.detailed:
             return None
         period, breakdown = selected
-        job = next(j for j in self.coordinator.jobs if j.key == self._job_key)
-        attrs: dict[str, Any] = {
-            "period_start": period.period_start.isoformat(),
-            "period_end": period.period_end.isoformat(),
-            "hourly_rate": job.hourly_for(period.period_start.date()),
-            "agreement": job.agreement,
-            "vacation_pay_percent": job.vacation_pay_percent,
-            "tax_mode": f"table {job.tax_table}" if job.tax_mode == "table" else f"{job.tax_percent:g} %",
-        }
-        if period.payday:
-            attrs["payday"] = period.payday.isoformat()
-        pay_year = period.payday.year if period.payday else period.period_start.year
-        if period.tax_year_used and period.tax_year_used != pay_year:
-            attrs["tax_rules_year"] = period.tax_year_used
-        attrs.update(_breakdown_attrs(breakdown))
-        adjustments = self.coordinator.adjustments_for(self._job_key, period.period_start, period.period_end)
-        if adjustments:
-            attrs["adjustments"] = [
-                {"id": a.id, "date": a.day.isoformat(), "amount": a.amount, "description": a.description}
-                for a in adjustments
-            ]
-        manual = self.coordinator.manual_shifts_for(self._job_key, period.period_start, period.period_end)
-        if manual:
-            tz = self.coordinator.tz
-            attrs["manual_shifts"] = [
-                {
-                    "id": m.id,
-                    "date": m.start.astimezone(tz).date().isoformat(),
-                    "start": m.start.astimezone(tz).strftime("%H:%M"),
-                    "end": m.end.astimezone(tz).strftime("%H:%M"),
-                    "break": m.break_minutes,
-                    "description": m.description,
-                    "in_calendar": m.id in self.coordinator.manual_in_calendar,
-                }
-                for m in manual
-            ]
-        if self._kind.key != "net":
-            attrs["shift_list"] = [
-                {
-                    "date": s.start.date().isoformat(),
-                    "start": s.start.strftime("%H:%M"),
-                    "end": s.end.strftime("%H:%M"),
-                    "paid_hours": _r(s.paid_hours),
-                    "base": _r(s.base),
-                    "ob": _r(s.ob),
-                    "done": s.done,
-                    **({"manual": s.manual_id} if s.manual_id else {}),
-                }
-                for s in period.shifts
-            ]
-        warnings = list(job.warnings)
-        if self._job_key in self.coordinator.errors:
-            warnings.append(f"calendar read failed: {self.coordinator.errors[self._job_key]}")
-        if warnings:
-            attrs["warnings"] = warnings
-        return attrs
+        co = self.coordinator
+        job = next(j for j in co.jobs if j.key == self._job_key)
+        return period_dict(
+            job,
+            period,
+            breakdown,
+            tz=co.tz,
+            adjustments=co.adjustments_for(self._job_key, period.period_start, period.period_end),
+            manual=co.manual_shifts_for(self._job_key, period.period_start, period.period_end),
+            in_calendar=co.manual_in_calendar,
+            error=co.errors.get(self._job_key),
+            include_shifts=self._kind.key != "net",
+        )
 
 
 class TotalSensor(_Base):
