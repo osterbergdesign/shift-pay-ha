@@ -1,6 +1,8 @@
 """Constants for Shift Pay."""
 
 DOMAIN = "shift_pay"
+CARD_VERSION = "1.1.0"  # bump with the card so browsers fetch the new file
+CARD_URL = "/shift_pay/shift-pay-card.js"
 TOTAL_KEY = "__total__"
 KIND_KEYS = ("net", "gross", "hours", "net_projected", "net_last_month")
 

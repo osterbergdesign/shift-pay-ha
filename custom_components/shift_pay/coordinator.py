@@ -16,13 +16,17 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .pay import (
+    UTC,
     Adjustment,
     AppConfig,
     ConfigError,
     JobConfig,
     JobResult,
+    ManualShift,
+    Shift,
     compute_job,
     parse_adjustment,
+    parse_manual_shift,
     pay_period,
     previous_period,
     shift_from_event,
@@ -47,6 +51,11 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
         self.errors: dict[str, str] = {}
         self.goal: float = app_config.goal_net  # replaced by the number entity once restored
         self.adjustments: list[Adjustment] = []
+        self.manual_shifts: list[ManualShift] = []
+        # Ids of manual shifts that now also exist in a work calendar (counted once).
+        self.manual_in_calendar: set[str] = set()
+        # Last good calendar read per job, so a manual change still shows while a calendar is down.
+        self._calendar_cache: dict[str, tuple[tuple[datetime, datetime], list[Shift]]] = {}
         self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.adjustments")
 
     @property
@@ -55,16 +64,31 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
 
     # ---- manual adjustments ------------------------------------------------
 
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.hass.config.time_zone)
+
     async def async_load_adjustments(self) -> None:
+        """Load manual amounts and manual shifts (both live in one store)."""
         stored = await self._store.async_load() or {}
         for item in stored.get("items", []):
             try:
                 self.adjustments.append(parse_adjustment(item, self.jobs))
             except ConfigError as err:  # e.g. a job that was renamed or removed
                 _LOGGER.warning("shift_pay: skipping stored adjustment %s: %s", item, err)
+        for item in stored.get("shifts", []):
+            try:
+                self.manual_shifts.append(parse_manual_shift(item, self.jobs, self.tz))
+            except ConfigError as err:
+                _LOGGER.warning("shift_pay: skipping stored manual shift %s: %s", item, err)
 
     async def _save(self) -> None:
-        await self._store.async_save({"items": [a.as_dict() for a in self.adjustments]})
+        await self._store.async_save(
+            {
+                "items": [a.as_dict() for a in self.adjustments],
+                "shifts": [m.as_dict() for m in self.manual_shifts],
+            }
+        )
 
     async def async_add_adjustment(self, data: dict[str, Any]) -> Adjustment:
         adj = parse_adjustment(data, self.jobs, new_id=uuid.uuid4().hex[:8])
@@ -81,6 +105,38 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
         await self._save()
         await self.async_refresh()
         return True
+
+    # ---- manual shifts -----------------------------------------------------
+
+    async def async_add_shift(self, data: dict[str, Any]) -> ManualShift:
+        shift = parse_manual_shift(
+            data, self.jobs, self.tz, today=dt_util.now().date(), new_id=uuid.uuid4().hex[:8]
+        )
+        same = next(
+            (m for m in self.manual_shifts
+             if m.job_key == shift.job_key and m.start == shift.start and m.end == shift.end),
+            None,
+        )
+        if same is not None:
+            raise ConfigError("that shift is already added")
+        self.manual_shifts.append(shift)
+        self.manual_shifts.sort(key=lambda m: m.start)
+        await self._save()
+        await self.async_refresh()
+        return shift
+
+    async def async_remove_shift(self, shift_id: str) -> bool:
+        before = len(self.manual_shifts)
+        self.manual_shifts = [m for m in self.manual_shifts if m.id != shift_id]
+        if len(self.manual_shifts) == before:
+            return False
+        await self._save()
+        await self.async_refresh()
+        return True
+
+    def manual_shifts_for(self, job_key: str, start: datetime, end: datetime) -> list[ManualShift]:
+        """Manual shifts of a job that start inside [start, end)."""
+        return [m for m in self.manual_shifts if m.job_key == job_key and start <= m.start < end]
 
     def adjustments_for(self, job_key: str, start: datetime, end: datetime) -> list[Adjustment]:
         return [
@@ -110,9 +166,12 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
         results: dict[str, JobResult] = {}
         self.errors = {}
 
+        in_calendar: set[str] = set()
+
         for job in self.jobs:
             period = pay_period(now, job.period_start_day, tz)
             prev = previous_period(period, job.period_start_day, tz)
+            window = (prev[0], period[1])
             events: list[dict[str, Any]] = []
             failed: list[str] = []
             for entity_id in job.calendars:
@@ -124,16 +183,36 @@ class ShiftPayCoordinator(DataUpdateCoordinator[dict[str, JobResult]]):
                     _LOGGER.warning("shift_pay: could not read %s: %s", entity_id, err)
             if failed:
                 self.errors[job.key] = "; ".join(failed)
-            if len(failed) == len(job.calendars):
-                old = previous.get(job.key)
-                if old is not None and old.period_start == period[0]:
-                    results[job.key] = old
-                continue
-            shifts = [s for s in (shift_from_event(e, tz, job) for e in events) if s]
+            if job.calendars and len(failed) == len(job.calendars):
+                cached = self._calendar_cache.get(job.key)
+                if cached is not None and cached[0] == window:
+                    calendar_shifts = cached[1]
+                else:
+                    old = previous.get(job.key)
+                    if old is not None and old.period_start == period[0]:
+                        results[job.key] = old
+                    continue
+            else:
+                calendar_shifts = [s for s in (shift_from_event(e, tz, job) for e in events) if s]
+                if not failed:
+                    self._calendar_cache[job.key] = (window, calendar_shifts)
+
+            # Calendar shifts go first: if a manual shift later shows up in the work
+            # calendar with the same start and end, the calendar copy is the one counted.
+            seen = {(s.start.astimezone(UTC), s.end.astimezone(UTC)) for s in calendar_shifts}
+            manual: list[Shift] = []
+            for m in self.manual_shifts:
+                if m.job_key != job.key:
+                    continue
+                if (m.start.astimezone(UTC), m.end.astimezone(UTC)) in seen:
+                    in_calendar.add(m.id)
+                manual.append(m.to_shift())
+            shifts = calendar_shifts + manual
             result = compute_job(job, shifts, now, tz, period, self.adjustments)
             result.previous = compute_job(job, shifts, prev[1], tz, prev, self.adjustments)
             results[job.key] = result
 
+        self.manual_in_calendar = in_calendar
         if not results:
             raise UpdateFailed("; ".join(self.errors.values()) or "no calendars available")
         return results
