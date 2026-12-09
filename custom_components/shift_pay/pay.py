@@ -272,6 +272,88 @@ def parse_adjustment(data: dict[str, Any], jobs: list["JobConfig"], new_id: str 
     )
 
 
+@dataclass(frozen=True)
+class ManualShift:
+    """A shift added by hand because the work calendar missed it."""
+
+    id: str
+    job_key: str
+    start: datetime  # aware
+    end: datetime  # aware
+    break_minutes: int | None = None  # None: use the job's break rules
+    description: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "job": self.job_key,
+            "start": self.start.isoformat(),
+            "end": self.end.isoformat(),
+            "break": self.break_minutes,
+            "description": self.description,
+        }
+
+    def to_shift(self) -> "Shift":
+        # Only the break goes into the text the break parser reads, so a note
+        # like "lunch with Sara" can never change the paid time.
+        text = "" if self.break_minutes is None else f"rast {self.break_minutes}"
+        return Shift(self.start, self.end, "", text, manual_id=self.id)
+
+
+def _parse_moment(value: Any, day: date, tz: ZoneInfo, where: str) -> datetime:
+    """A shift start or end: "HH:MM" on `day`, or a full ISO date-time."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=tz)
+    text = str(value or "").strip()
+    if "T" in text or (" " in text and "-" in text):
+        try:
+            moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError as err:
+            raise ConfigError(f"{where}: expected 17:00 or 2026-12-04T17:00, got {value!r}") from err
+        return moment if moment.tzinfo else moment.replace(tzinfo=tz)
+    minutes = _parse_hhmm(text[:5] if len(text) == 8 and text.count(":") == 2 else text, where)
+    return datetime.combine(day, time(0, 0), tzinfo=tz) + timedelta(minutes=minutes)
+
+
+def parse_manual_shift(
+    data: dict[str, Any],
+    jobs: list["JobConfig"],
+    tz: ZoneInfo,
+    today: date | None = None,
+    new_id: str | None = None,
+) -> ManualShift:
+    job_ref = str(data.get("job", "")).strip()
+    job = next((j for j in jobs if job_ref.lower() in (j.name.lower(), j.key)), None)
+    if job is None:
+        raise ConfigError(f"unknown job {job_ref!r}; use one of {[j.name for j in jobs]}")
+    if not data.get("start") or not data.get("end"):
+        raise ConfigError("'start' and 'end' are required, e.g. 17:00 and 22:30")
+    day = _parse_date(data.get("date") or today or date.today(), "date")
+    start = _parse_moment(data["start"], day, tz, "start")
+    end = _parse_moment(data["end"], start.astimezone(tz).date(), tz, "end")
+    if end <= start:  # a night shift that ends after midnight
+        end += timedelta(days=1)
+    if end - start > timedelta(hours=24):
+        raise ConfigError("a shift can't be longer than 24 hours")
+    raw_break = data.get("break")
+    break_minutes: int | None = None
+    if raw_break not in (None, "", "auto"):
+        value = _parse_float(raw_break, "break")
+        if value < 0 or value != int(value):
+            raise ConfigError("'break' must be whole minutes, 0 or more")
+        break_minutes = int(value)
+        if break_minutes >= (end - start).total_seconds() / 60:
+            raise ConfigError("the break is as long as the whole shift")
+    return ManualShift(
+        id=str(data.get("id") or new_id or ""),
+        job_key=job.key,
+        start=start,
+        end=end,
+        break_minutes=break_minutes,
+        description=str(data.get("description") or "").strip(),
+    )
+
+
 @dataclass
 class AppConfig:
     jobs: list[JobConfig]
@@ -561,6 +643,7 @@ class Shift:
     end: datetime  # aware
     summary: str = ""
     description: str = ""
+    manual_id: str = ""  # set for shifts added by hand
 
 
 _BREAK_WORDS = r"(?:rast|break|lunch|obetald)"
@@ -731,6 +814,7 @@ class ShiftDetail:
     base: float
     ob: float
     done: bool
+    manual_id: str = ""
 
 
 @dataclass
@@ -831,6 +915,7 @@ def compute_job(
                 base=base,
                 ob=ob,
                 done=shift.end.astimezone(UTC) <= now.astimezone(UTC),
+                manual_id=shift.manual_id,
             )
         )
 

@@ -9,6 +9,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -101,7 +102,7 @@ async def async_setup_entry(
 
 
 class _Base(CoordinatorEntity[ShiftPayCoordinator], SensorEntity):
-    _unrecorded_attributes = frozenset({"shift_list", "ob_breakdown"})
+    _unrecorded_attributes = frozenset({"shift_list", "ob_breakdown", "manual_shifts"})
 
     def __init__(self, coordinator: ShiftPayCoordinator, kind: Kind) -> None:
         super().__init__(coordinator)
@@ -177,6 +178,21 @@ class JobSensor(_Base):
                 {"id": a.id, "date": a.day.isoformat(), "amount": a.amount, "description": a.description}
                 for a in adjustments
             ]
+        manual = self.coordinator.manual_shifts_for(self._job_key, period.period_start, period.period_end)
+        if manual:
+            tz = self.coordinator.tz
+            attrs["manual_shifts"] = [
+                {
+                    "id": m.id,
+                    "date": m.start.astimezone(tz).date().isoformat(),
+                    "start": m.start.astimezone(tz).strftime("%H:%M"),
+                    "end": m.end.astimezone(tz).strftime("%H:%M"),
+                    "break": m.break_minutes,
+                    "description": m.description,
+                    "in_calendar": m.id in self.coordinator.manual_in_calendar,
+                }
+                for m in manual
+            ]
         if self._kind.key != "net":
             attrs["shift_list"] = [
                 {
@@ -187,6 +203,7 @@ class JobSensor(_Base):
                     "base": _r(s.base),
                     "ob": _r(s.ob),
                     "done": s.done,
+                    **({"manual": s.manual_id} if s.manual_id else {}),
                 }
                 for s in period.shifts
             ]
@@ -267,6 +284,7 @@ class GoalRemainingSensor(CoordinatorEntity[ShiftPayCoordinator], SensorEntity):
 
     _attr_name = "Shift pay goal remaining"
     _attr_unique_id = f"{DOMAIN}_goal_remaining"
+    _unrecorded_attributes = frozenset({"jobs", "entities"})
     _attr_icon = "mdi:flag-checkered"
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = CURRENCY
@@ -298,7 +316,24 @@ class GoalRemainingSensor(CoordinatorEntity[ShiftPayCoordinator], SensorEntity):
             "net_so_far": _r(plan.so_far_net),
             "progress_percent": round(plan.progress_percent, 1),
             "extra_shifts_needed": {names[k]: g.shifts_needed for k, g in plan.jobs.items()},
+            # Lets the dashboard card find every Shift Pay entity, whatever they're renamed to.
+            "jobs": [
+                {"name": j.name, "key": j.key, **self._entity_ids(j.key)} for j in self.coordinator.jobs
+            ],
+            "entities": {
+                **self._entity_ids(TOTAL_KEY),
+                "goal": self._lookup("number", f"{DOMAIN}_goal_net"),
+            },
         }
+
+    def _lookup(self, platform: str, unique_id: str) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id(platform, DOMAIN, unique_id)
+
+    def _entity_ids(self, key: str) -> dict[str, str | None]:
+        ids = {kind.key: self._lookup("sensor", f"{DOMAIN}_{key}_{kind.key}") for kind in KINDS}
+        if key != TOTAL_KEY:
+            ids["shifts_needed"] = self._lookup("sensor", f"{DOMAIN}_{key}_shifts_needed")
+        return ids
 
 
 class ShiftsNeededSensor(CoordinatorEntity[ShiftPayCoordinator], SensorEntity):

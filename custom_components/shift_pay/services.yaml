@@ -3,7 +3,7 @@ add_adjustment:
   description: >-
     Add a kronor amount to a job's pay for a date, for things the calendar can't show:
     mertid/övertid supplement, bonus, or a deduction (negative amount).
-    For a missed shift, add it to a Local Calendar selected for the job instead.
+    For a missed shift, use "Add missed shift" (shift_pay.add_shift) instead.
   fields:
     job:
       name: Job
@@ -47,6 +47,69 @@ add_adjustment:
 remove_adjustment:
   name: Remove pay adjustment
   description: Remove an adjustment. The ids are listed in the job's net pay sensor attributes under "adjustments".
+  fields:
+    id:
+      name: Id
+      required: true
+      example: 3f2a9c1b
+      selector:
+        text:
+
+add_shift:
+  name: Add missed shift
+  description: >-
+    Add a shift that's missing from the work calendar. It's paid like a calendar shift,
+    with OB, break, vacation pay and tax. If the same shift (same start and end) later
+    shows up in the work calendar, it's only counted once.
+  fields:
+    job:
+      name: Job
+      description: The job name you entered when setting up Shift Pay.
+      required: true
+      example: Butik
+      selector:
+        text:
+    date:
+      name: Date
+      description: The day the shift starts. Defaults to today.
+      required: false
+      selector:
+        date:
+    start:
+      name: Start
+      required: true
+      example: "17:00"
+      selector:
+        time:
+    end:
+      name: End
+      description: An end before the start means the shift ends after midnight.
+      required: true
+      example: "22:30"
+      selector:
+        time:
+    break:
+      name: Unpaid break (minutes)
+      description: Leave empty to use the job's break rules. 0 means no break.
+      required: false
+      example: 30
+      selector:
+        number:
+          min: 0
+          max: 240
+          step: 5
+          mode: box
+          unit_of_measurement: min
+    description:
+      name: Note
+      required: false
+      example: Covered for a colleague
+      selector:
+        text:
+
+remove_shift:
+  name: Remove missed shift
+  description: Remove a shift you added by hand. The ids are in the job's net pay sensor attributes under "manual_shifts".
   fields:
     id:
       name: Id

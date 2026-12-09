@@ -14,7 +14,8 @@ En custom integration som läser dina arbetspass från kalendrar i Home Assistan
 * 🧾 **Skatt:** Skatteverkets tabellformel för 2026 (kolumn 1) eller fast procent. Formeln är kontrollerad mot riktiga lönebesked.
 * 💰 **Hittills, prognos och förra månaden:** vad du tjänat hittills, vad hela månaden blir med inbokade pass, och vad som kommer på nästa lönedag.
 * 🎯 **Inkomstmål:** sätt ett nettomål och se hur många pass till som behövs på varje jobb.
-* ✍️ **Manuella tillägg:** missade pass via en lokal kalender, och belopp (mertid, bonus, avdrag) via en tjänst.
+* ✍️ **Missade pass:** lägg till ett pass som jobbkalendern missat direkt från instrumentpanelen. Belopp (mertid, bonus, avdrag) läggs in via en tjänst.
+* 📊 **Eget kort:** `custom:shift-pay-card` följer med integrationen och visar timmar, lön, mål och alla pass.
 * 🔒 **Inga personuppgifter i koden.** Timlön, skattetabell och kalendrar fyller du i vid installationen, och de sparas bara i din Home Assistant.
 
 ## Installation via HACS
@@ -55,12 +56,22 @@ Attributen på netto-sensorerna visar hur siffran räknats fram, så att du kan 
 * eventuella varningar
 
 ## Missade pass och manuella belopp
-**Missat pass:**
-1. Skapa en kalender med integrationen *Local Calendar*.
-2. Välj den som en extra kalender för jobbet under Konfigurera → Ändra ett jobb.
-3. Lägg in passet i Home Assistants vanliga kalendervy.
+**Missat pass:** tryck på **Lägg till pass** i kortet, eller anropa tjänsten:
 
-Om samma pass senare dyker upp även i jobbkalendern räknas det bara en gång, förutsatt att start och slut är exakt lika.
+```yaml
+action: shift_pay.add_shift
+data:
+  job: Butik
+  date: "2026-12-04"
+  start: "17:00"
+  end: "22:30"        # före start = slutar efter midnatt
+  break: 30           # minuter obetald rast; utelämna för jobbets regler, 0 = ingen rast
+  description: Hoppade in för en kollega
+```
+
+Passet räknas precis som ett kalenderpass, med OB, rast, semesterersättning och skatt. Det sparas i Home Assistant (`.storage/shift_pay.adjustments`). Om samma pass senare dyker upp i jobbkalendern, med exakt samma start och slut, räknas det bara en gång, och kortet visar att din kopia kan tas bort. Ta bort ett pass med papperskorgen i kortet eller `shift_pay.remove_shift` (id:t står i attributet `manual_shifts`).
+
+Det går fortfarande att använda en kalender från *Local Calendar* som extra kalender för jobbet, om du hellre vill det.
 
 **Belopp** som kalendern inte kan visa:
 
@@ -83,6 +94,17 @@ Ta bort ett belopp med `shift_pay.remove_adjustment`. Id:t står i attributen.
 * **Skattereglerna är för 2026.** Från januari används 2026 års värden tills de uppdateras, och attributet `tax_rules_year` visar när det sker.
 
 ## Instrumentpanel
+Kortet laddas automatiskt av integrationen, så du behöver inte lägga till någon resurs:
+
+```yaml
+type: custom:shift-pay-card
+title: Lön          # valfritt: stor rubrik ovanför kortet, bra på mobilen
+```
+
+Det visar hur mycket du har jobbat och tjänat hittills, vad alla inbokade pass ger, hur mycket som saknas till målet och hur många pass till som behövs. Tryck på målet för att ändra det. Passen listas som kommande och jobbade, och de du lagt till själv kan tas bort.
+
+Eller med vanliga kort:
+
 ```yaml
 type: entities
 title: Lön den här månaden
