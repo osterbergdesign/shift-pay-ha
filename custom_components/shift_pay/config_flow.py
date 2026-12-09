@@ -38,19 +38,19 @@ EXAMPLE_RULES = """- name: OB kväll
 
 
 def _num(minimum: float, maximum: float, step: float, unit: str | None = None) -> selector.NumberSelector:
-    return selector.NumberSelector(
-        selector.NumberSelectorConfig(
-            min=minimum, max=maximum, step=step, mode=selector.NumberSelectorMode.BOX, unit_of_measurement=unit
-        )
-    )
+    # Home Assistant validates selector configs and rejects None values, so only
+    # pass optional keys when they have a value.
+    config: dict[str, Any] = {"min": minimum, "max": maximum, "step": step, "mode": selector.NumberSelectorMode.BOX}
+    if unit:
+        config["unit_of_measurement"] = unit
+    return selector.NumberSelector(selector.NumberSelectorConfig(**config))
 
 
 def _select(options: list[str], key: str | None = None, multiple: bool = False) -> selector.SelectSelector:
-    return selector.SelectSelector(
-        selector.SelectSelectorConfig(
-            options=options, translation_key=key, multiple=multiple, mode=selector.SelectSelectorMode.DROPDOWN
-        )
-    )
+    config: dict[str, Any] = {"options": options, "multiple": multiple, "mode": selector.SelectSelectorMode.DROPDOWN}
+    if key:
+        config["translation_key"] = key
+    return selector.SelectSelector(selector.SelectSelectorConfig(**config))
 
 
 def job_schema() -> vol.Schema:
